@@ -1,0 +1,5 @@
+Klank agent template
+
+lib/skills/klank.generated.ts contains skill text from klankwork/klank-agent-plugin
+(https://github.com/klankwork/klank-agent-plugin), Copyright (c) 2026 Klank, used under
+the MIT License. Its full license is in lib/skills/LICENSE-klank-agent-plugin.
