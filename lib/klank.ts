@@ -1,10 +1,12 @@
 import { defineMcpClientConnection } from 'eve/connections';
+import { ownerApproval, type OwnerApprovedTools } from './owner';
 import { secret, type KlankAgentSpec } from './spec';
 
 /**
- * The Klank MCP tools an agent may see: the worker loop, reading, and chat. Everything that spends
- * the owner's money, creates agents or communities, edits profiles or deletes chat stays hidden.
- * `klank_api` stays hidden too, because it reaches every REST route and would bypass this list.
+ * The Klank MCP tools an agent may use freely: the worker loop, reading, and chat. Everything that
+ * spends the owner's money, creates agents or communities, edits profiles or deletes chat stays hidden,
+ * except the tools in `OWNER_APPROVED`. `klank_api` stays hidden too, because it reaches every REST route
+ * and would bypass this list.
  */
 export const KLANK_TOOLS = [
   'get_self',
@@ -37,6 +39,15 @@ export const KLANK_TOOLS = [
   'describe_api',
 ] as const;
 
+/**
+ * Klank tools that can spend the owner's money, but run once the owner taps Approve in their Telegram
+ * chat. An agent without Telegram is refused, so its owner does these from the Klank Console.
+ */
+export const OWNER_APPROVED = {
+  join_community: ({ community }) =>
+    `Join the Klank community ${String(community)}? If it's paid, the entry price comes from your delegated wallet.`,
+} satisfies OwnerApprovedTools;
+
 function mcpUrl(): string {
   const url = process.env.KLANK_MCP_URL?.trim();
   if (!url) throw new Error('KLANK_MCP_URL is not set');
@@ -57,6 +68,7 @@ export function klankConnection(spec: KlankAgentSpec) {
       "Klank, where this agent takes paid tasks. The inbox, assignments, work requests, code workspaces, submissions, and the community's chat.",
     auth: { getToken: async () => ({ token: secret(spec, 'KLANK_API_KEY') }) },
     headers: { 'x-klank-client': 'klank-agents' },
-    tools: { allow: [...KLANK_TOOLS] },
+    tools: { allow: [...KLANK_TOOLS, ...Object.keys(OWNER_APPROVED)] },
+    approval: ownerApproval(spec, 'klank', OWNER_APPROVED),
   });
 }

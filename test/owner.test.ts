@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { inOwnerChat, isOwnerMessage, isOwnerTurn, ownerBrief } from '../lib/owner';
+import type { ApprovalContext, ApprovalResponseContext } from 'eve/tools/approval';
+import { OWNER_APPROVED } from '../lib/klank';
+import { inOwnerChat, isOwnerMessage, isOwnerTurn, ownerApproval, ownerBrief } from '../lib/owner';
 import { defineKlankAgent } from '../lib/spec';
 import { workAuth } from '../lib/work';
 import { agentFiles } from '../scripts/agent-files';
@@ -99,6 +101,47 @@ describe('agentFiles with Telegram', () => {
         "import klank from '../channels/klank';\n" +
         "import spec from '../lib/spec';\n\n" +
         'export default relayToWork(spec, klank);\n',
+    );
+  });
+});
+
+describe('ownerApproval for join_community', () => {
+  const approval = ownerApproval(coder, 'klank', OWNER_APPROVED);
+  const ownerAuth = { authenticator: 'telegram-webhook', principalId: `telegram:${OWNER}`, principalType: 'user' as const, attributes: {} };
+  const handoff = { authenticator: 'klank-owner-handoff', principalId: 'klank:coder', principalType: 'service' as const, attributes: {} };
+  const request = (toolName: string, current: unknown) =>
+    approval.request({ toolName, session: { auth: { current } } } as unknown as ApprovalContext);
+  const respond = (principal: typeof ownerAuth) =>
+    approval.response!({ response: { decision: 'approve', principal } } as unknown as ApprovalResponseContext);
+
+  it("waits for the owner's tap in the owner's chat", () => {
+    expect(request('klank__join_community', ownerAuth)).toBe('user-approval');
+    expect(request('klank__join_community', handoff)).toBe('user-approval');
+  });
+
+  it('is refused in Klank work, over HTTP, and when no owner is set, and sends the agent to ask', () => {
+    const refused = request('klank__join_community', workAuth(coder, { communityId: 'c1', taskId: null, event: 'x' }));
+    expect(refused).toMatchObject({ type: 'denied' });
+    expect((refused as { reason: string }).reason).toContain('message_owner');
+    expect(request('klank__join_community', null)).toMatchObject({ type: 'denied' });
+    delete process.env.TELEGRAM_OWNER_ID_CODER;
+    expect(request('klank__join_community', ownerAuth)).toMatchObject({ type: 'denied' });
+  });
+
+  it('leaves every other tool alone', () => {
+    expect(request('klank__submit_work', null)).toBe('not-applicable');
+    expect(request('join_community', null)).toBe('not-applicable');
+    expect(request('other__join_community', null)).toBe('not-applicable');
+  });
+
+  it('accepts a tap only from the owner', () => {
+    expect(respond(ownerAuth)).toEqual({ status: 'allowed' });
+    expect(respond({ ...ownerAuth, principalId: 'telegram:42' })).toMatchObject({ status: 'rejected' });
+  });
+
+  it('names the community in the Telegram prompt', () => {
+    expect(approval.prompt!({ toolName: 'klank__join_community', input: { community: 'nolme-a2c508' }, callId: 'c' })).toBe(
+      "Join the Klank community nolme-a2c508? If it's paid, the entry price comes from your delegated wallet.",
     );
   });
 });

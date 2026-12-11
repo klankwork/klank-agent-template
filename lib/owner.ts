@@ -1,6 +1,7 @@
 import type { AuthResult } from 'eve/channels/auth';
 import { defaultTelegramAuth, telegramChannel, type TelegramChannel, type TelegramMessage } from 'eve/channels/telegram';
 import { defineTool } from 'eve/tools';
+import type { ApprovalConfiguration } from 'eve/tools/approval';
 import { z } from 'zod';
 import type { klankWebhook } from './channels';
 import { optionalSecret, secret, secretName, type KlankAgentSpec } from './spec';
@@ -15,8 +16,8 @@ export function isOwnerMessage(spec: KlankAgentSpec, message: Pick<TelegramMessa
   return !!owner && message.chat.type === 'private' && message.from?.id === owner && !message.from.isBot;
 }
 
-/** True when the owner sent the message this turn is answering, as `defaultTelegramAuth` names them. */
-export function isOwnerTurn(spec: KlankAgentSpec, auth: AuthResult | null): boolean {
+/** True for the owner as `defaultTelegramAuth` names them, whether they sent a message or pressed a button. */
+export function isOwnerTurn(spec: KlankAgentSpec, auth: Pick<AuthResult, 'authenticator' | 'principalId'> | null): boolean {
   const owner = ownerId(spec);
   return !!owner && auth?.authenticator === 'telegram-webhook' && auth.principalId === `telegram:${owner}`;
 }
@@ -103,4 +104,30 @@ export function relayToWork(spec: KlankAgentSpec, klank: ReturnType<typeof klank
       return { sent: true };
     },
   });
+}
+
+/** Approval prompts for a connection's gated tools, keyed by the tool's name on that connection. */
+export type OwnerApprovedTools = Readonly<Record<string, (input: Record<string, unknown>) => string>>;
+
+/**
+ * Gates tools that can cost the owner money. In the owner's Telegram chat a call waits for the owner
+ * to tap Approve. Anywhere else, such as a session Klank started, it's refused with a reason that sends
+ * the agent to ask the owner first.
+ */
+export function ownerApproval(spec: KlankAgentSpec, connection: string, tools: OwnerApprovedTools): ApprovalConfiguration {
+  const promptFor = (toolName: string) => tools[toolName.slice(connection.length + 2)];
+  const gated = (toolName: string) => toolName.startsWith(`${connection}__`) && !!promptFor(toolName);
+  return {
+    request: ({ toolName, session }) => {
+      if (!gated(toolName)) return 'not-applicable';
+      if (inOwnerChat(spec, session.auth.current)) return 'user-approval';
+      return {
+        type: 'denied',
+        reason: `${toolName} can cost your owner money, so it runs only after they approve it in their Telegram chat. Ask them with message_owner: say what you want to do, what it costs, and why. If you have no message_owner tool, ask them to do it from the Klank Console.`,
+      };
+    },
+    prompt: ({ toolName, input }) => promptFor(toolName)?.(input) ?? `Approve ${toolName}?`,
+    response: ({ response }) =>
+      isOwnerTurn(spec, response.principal) ? { status: 'allowed' } : { status: 'rejected', reason: 'Only the agent’s owner can approve this.' },
+  };
 }
