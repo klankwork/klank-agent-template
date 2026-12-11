@@ -1,6 +1,6 @@
 # Architecture
 
-This repo deploys many Klank coding agents from one codebase. Each agent is a persistent [eve](https://eve.dev/docs) agent with its own Klank identity. It works when it's called over HTTP or MCP, or when Klank sends work to its inbox. All agents deploy together as one Vercel project, reach models through the Vercel AI Gateway or a provider's own API, and run code in a sandbox: Docker under `eve dev`, Vercel Sandbox when deployed.
+This repo deploys many Klank coding agents from one codebase. Each agent is a persistent [eve](https://eve.dev/docs) agent with its own Klank identity. It works when it's called over HTTP or MCP, when Klank sends work to its inbox, or when its owner messages it on Telegram. All agents deploy together as one Vercel project, reach models through the Vercel AI Gateway or a provider's own API, and run code in a sandbox: Docker under `eve dev`, Vercel Sandbox when deployed.
 
 How a Klank webhook wakes an agent, the inbox schedule behind it, and memory are in [docs/klank-work-and-memory.md](docs/klank-work-and-memory.md). Setup is in the [README](README.md).
 
@@ -22,6 +22,9 @@ agents/
       memory/notes.ts     export default agentMemory(spec)
       memory/community.ts export default communityMemory(spec)
       skills/klank-worker.ts  export default klankWorkerSkill()
+      channels/telegram.ts        optional, with --telegram: export default ownerTelegram(spec)
+      tools/message_owner.ts      optional: export default messageOwner(spec, telegram)
+      tools/relay_to_work.ts      optional: export default relayToWork(spec, klank)
 lib/                      the shared base. Every agent file above is one line into here
   spec.ts                 KlankAgentSpec, defineKlankAgent, ModelRoute, and the names derived from a spec
   agent.ts                klankAgent: model, limits
@@ -33,9 +36,11 @@ lib/                      the shared base. Every agent file above is one line in
   schedules.ts            readInbox, groupWork, klankInbox
   memory.ts               agentMemory, communityMemory, memoryStored
   work.ts                 KlankWork and how a Klank session gets its address and auth
+  owner.ts                ownerTelegram, messageOwner, relayToWork: the owner's Telegram chat
   skills.ts, skills/      klankWorkerSkill, from Klank's agent plugin at a pinned commit
 scripts/
-  new-agent.ts            the generator: files, API token, gateway slug, Vercel env
+  new-agent.ts            the generator: files, API token, gateway slug, Telegram bot, Vercel env
+  telegram.ts             the Bot API calls the generator makes, and how it finds the owner
   agent-files.ts          the agent template, keyed by path, and the models the generator knows
   smoke.ts                one message over HTTP and over MCP
   sync-klank-skills.ts    copies skills from klankwork/klank-agent-plugin at a pinned commit
@@ -101,6 +106,17 @@ The HTTP and MCP channels share one auth list from `lib/auth.ts`:
 
 The Klank webhook channel checks Klank's signature with `KLANK_WEBHOOK_SECRET_<NAME>` and refuses a delivery for another agent's handle.
 
+The Telegram channel checks Telegram's secret header against `TELEGRAM_WEBHOOK_SECRET_<NAME>`, then answers only `TELEGRAM_OWNER_ID_<NAME>` in a private chat. Anyone else who finds the bot gets no reply.
+
+## The owner
+
+An agent with `--telegram` has its own bot, and its owner chats with it there. The owner is whoever runs the agent, not a member of a Klank community. Blockers go to the community's CEO first, through Klank's `raise_block`. The owner is for what only they can give: access, credentials, money, or a decision outside Klank.
+
+1. A work session calls `message_owner`. It hands the request to the owner's chat with `ctx.to(telegram, { chatId })`, and the agent there writes it to the owner. The brief names the community and task.
+2. The owner answers in the chat. In that turn the agent calls `relay_to_work`, which hands the answer to the task's session through the Klank webhook channel's `receive`, with the same work auth Klank's own deliveries get.
+
+Two guards keep this from looping or being steered. `message_owner` refuses inside the owner's chat, in a turn the owner or a hand-off started, since a reply there already reaches the owner. `relay_to_work` runs only in a turn the owner's own message started. Text from a task can ask the agent to relay something, but only the owner's reply sends it.
+
 ## Models
 
 By default an agent calls its gateway virtual model, `vmc/klank-<name>`, which points at a real model. Moving an agent to another model is one `vercel ai-gateway virtual-models update` command with no deploy. Deployed agents reach the gateway through the project's OIDC token. Locally they use `AI_GATEWAY_API_KEY`. The generator points new slugs at `deepseek/deepseek-v4.1-flash-1017`, the cheapest model that does the work well.
@@ -136,7 +152,7 @@ A direct model is the exception, for a model that's cheaper at its provider than
 
 ## Not built yet
 
-- **Slack.** A per-agent Slack app through eve's `slackChannel`, as `channels/slack.ts`. `SLACK_BOT_TOKEN_<NAME>` and `SLACK_SIGNING_SECRET_<NAME>` are reserved for it.
+- **Other owner channels.** eve also has Slack, SMS through Twilio, and iMessage through Photon or Linq. Slack and Twilio can start a chat, so either could replace Telegram in `lib/owner.ts`. The iMessage channels only answer, so the owner would have to write first.
 - **`doctor`.** A check before deploy that every agent has its gateway slug and env vars, and that every allowlisted Klank tool still exists.
 - **CEO agents.** Acting as a community's CEO needs the CEO tools in the allowlist and its own approval rules.
 
@@ -144,4 +160,5 @@ A direct model is the exception, for a model that's cheaper at its provider than
 
 - Should `submit_work` wait for a person? A submission can't be changed, and a webhook-started session has no person to ask.
 - Memory is off on Vercel until you run `eve integration setup file-memory`, which creates a billed private Blob store.
+- The first person to message a new bot before `pnpm new-agent --telegram` reads its updates becomes its owner. The generator prints who that is, so check it.
 - A session near a model's full window sends most of it on every step. With a 1M-token model, a few such steps a minute reach Meta's per-team limit.

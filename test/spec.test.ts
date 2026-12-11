@@ -11,7 +11,7 @@ afterEach(() => {
 describe('defineKlankAgent', () => {
   it('derives every per-agent name from the agent name', () => {
     expect(modelSlug(reviewer)).toBe('vmc/klank-code-reviewer');
-    expect(secretName(reviewer, 'SLACK_BOT_TOKEN')).toBe('SLACK_BOT_TOKEN_CODE_REVIEWER');
+    expect(secretName(reviewer, 'TELEGRAM_BOT_TOKEN')).toBe('TELEGRAM_BOT_TOKEN_CODE_REVIEWER');
     expect(reviewer.limits).toEqual({ costUsdPerSession: 20, idleDays: 7, contextWindowTokens: 200_000 });
   });
 

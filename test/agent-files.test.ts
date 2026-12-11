@@ -28,7 +28,7 @@ describe('agentFiles', () => {
         "export default defineKlankAgent({ name: 'code-reviewer', limits: { contextWindowTokens: 128_000 } });\n",
     );
     expect(files['instructions.md']!.split('\n')[0]).toBe(
-      'You are `code-reviewer`, a Klank coding agent. People call you from Slack, over HTTP, and over MCP. Klank calls you when work reaches your inbox.',
+      'You are `code-reviewer`, a Klank coding agent. People call you over HTTP and MCP, and your owner may message you on Telegram. Klank calls you when work reaches your inbox.',
     );
   });
 

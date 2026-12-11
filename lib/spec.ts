@@ -21,7 +21,7 @@ export type KlankAgentSpec = {
   readonly limits: {
     /** Gateway-reported model cost a session may spend before it asks a person to continue. */
     readonly costUsdPerSession: number;
-    /** Idle days before a session ends. The next message in that Slack thread starts a new one. */
+    /** Idle days before a session ends. The next message to it starts a new one. */
     readonly idleDays: number;
     /** The real model's window behind the virtual slug. eve can't read it from a `vmc/` slug. */
     readonly contextWindowTokens: number;
@@ -49,7 +49,13 @@ export function modelSlug(spec: KlankAgentSpec): string {
   return `vmc/klank-${spec.name}`;
 }
 
-export type AgentSecret = 'API_TOKEN' | 'KLANK_API_KEY' | 'KLANK_WEBHOOK_SECRET' | 'SLACK_BOT_TOKEN' | 'SLACK_SIGNING_SECRET';
+export type AgentSecret =
+  | 'API_TOKEN'
+  | 'KLANK_API_KEY'
+  | 'KLANK_WEBHOOK_SECRET'
+  | 'TELEGRAM_BOT_TOKEN'
+  | 'TELEGRAM_WEBHOOK_SECRET'
+  | 'TELEGRAM_OWNER_ID';
 
 /** All agents share one Vercel project, so each secret's name carries the agent's. */
 export function secretName(spec: KlankAgentSpec, secret: AgentSecret): string {

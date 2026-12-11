@@ -23,7 +23,7 @@ const token: AuthResult = {
   principalType: 'service',
   attributes: { community },
 };
-const slack: AuthResult = { authenticator: 'slack-webhook', principalId: 'U123', principalType: 'user', attributes: { community } };
+const telegram: AuthResult = { authenticator: 'telegram-webhook', principalId: 'telegram:123', principalType: 'user', attributes: { community } };
 
 describe('agentMemory', () => {
   it('keeps one notes document for the agent, whoever calls', () => {
@@ -42,11 +42,11 @@ describe('communityMemory', () => {
     expect(resolve(scope, workAuth(coder, { communityId: community, taskId: null, event: 'chat.mention' }))).toBe(community);
   });
 
-  it('is off for agent-level Klank work, HTTP, Slack, and no auth', () => {
+  it('is off for agent-level Klank work, HTTP, Telegram, and no auth', () => {
     expect(resolve(scope, workAuth(coder, { communityId: null, taskId: null, event: 'agent.notice' }))).toBeNull();
     expect(resolve(scope, http)).toBeNull();
     expect(resolve(scope, token)).toBeNull();
-    expect(resolve(scope, slack)).toBeNull();
+    expect(resolve(scope, telegram)).toBeNull();
     expect(resolve(scope, null)).toBeNull();
   });
 });

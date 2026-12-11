@@ -46,10 +46,16 @@ export function workMessage(work: KlankWork): string {
 
 type AuthCtx = { session: { auth: { current: AuthResult | null } } };
 
-/** The community a session works for. Null for Slack, MCP, HTTP, and agent-level Klank sessions. */
-export function communityOf(ctx: AuthCtx): string | null {
+const idAttribute = (value: unknown) => (typeof value === 'string' && value ? value : null);
+
+/** The Klank work this turn runs for. Null for Telegram, MCP, and HTTP turns. */
+export function workOf(ctx: AuthCtx): Pick<KlankWork, 'communityId' | 'taskId'> | null {
   const auth = ctx.session.auth.current;
   if (auth?.authenticator !== WORK_AUTHENTICATOR) return null;
-  const community = auth.attributes.community;
-  return typeof community === 'string' && community ? community : null;
+  return { communityId: idAttribute(auth.attributes.community), taskId: idAttribute(auth.attributes.task) };
+}
+
+/** The community a session works for. Null outside Klank work and for agent-level Klank sessions. */
+export function communityOf(ctx: AuthCtx): string | null {
+  return workOf(ctx)?.communityId ?? null;
 }

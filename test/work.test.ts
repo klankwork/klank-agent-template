@@ -43,7 +43,7 @@ describe('workAuth and communityOf', () => {
     const http = await agentToken(coder)(new Request('http://localhost', { headers: { authorization: `Bearer ${'s'.repeat(32)}` } }));
     delete process.env.API_TOKEN_CODER;
     expect(communityOf(ctxOf(http ?? null))).toBeNull();
-    expect(communityOf(ctxOf({ ...workAuth(coder, taskWork), authenticator: 'slack' }))).toBeNull();
+    expect(communityOf(ctxOf({ ...workAuth(coder, taskWork), authenticator: 'telegram-webhook' }))).toBeNull();
     expect(communityOf(ctxOf(null))).toBeNull();
   });
 });

@@ -5,20 +5,26 @@ import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { MUSE_API_KEY } from '../lib/models';
 import { defineKlankAgent, secretName, type AgentSecret } from '../lib/spec';
-import { agentFiles, DEFAULT_MODEL, isModelKey, MODELS, type ModelKey } from './agent-files';
+import { agentFiles, DEFAULT_MODEL, isModelKey, MODELS, TELEGRAM_FILES, type ModelKey } from './agent-files';
+import { lastPrivateSender, telegramApi } from './telegram';
 
 // Stands up one agent. Every step converges, so rerun it after you add the Klank secrets to .env.
 //   pnpm new-agent <name>                                files, API token, gateway slug, Vercel env
 //   pnpm new-agent <name> --model meta/muse-ember-1.1    calls Meta directly, so no gateway slug
+//   pnpm new-agent <name> --telegram                     adds the owner's Telegram bot. It stays on after.
 //   pnpm new-agent <name> --local                        files and API token only
 // It never prints a secret and never deploys.
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
-  options: { local: { type: 'boolean', default: false }, model: { type: 'string', default: DEFAULT_MODEL } },
+  options: {
+    local: { type: 'boolean', default: false },
+    model: { type: 'string', default: DEFAULT_MODEL },
+    telegram: { type: 'boolean', default: false },
+  },
 });
 const [name] = positionals;
-if (!name || positionals.length > 1) throw new Error('usage: pnpm new-agent <name> [--model <model>] [--local]');
+if (!name || positionals.length > 1) throw new Error('usage: pnpm new-agent <name> [--model <model>] [--telegram] [--local]');
 function parseModel(key: string): ModelKey {
   if (!isModelKey(key)) throw new Error(`--model must be one of ${Object.keys(MODELS).join(', ')}`);
   return key;
@@ -26,13 +32,19 @@ function parseModel(key: string): ModelKey {
 const model = parseModel(values.model);
 const spec = defineKlankAgent({ name, model: MODELS[model].route });
 const root = join(import.meta.dirname, '..');
+const dir = join(root, 'agents', spec.name, 'agent');
+const telegram = values.telegram || Object.keys(TELEGRAM_FILES).some((path) => existsSync(join(dir, path)));
 
-const AGENT_SECRETS: readonly AgentSecret[] = ['API_TOKEN', 'KLANK_API_KEY', 'KLANK_WEBHOOK_SECRET'];
+const AGENT_SECRETS: readonly AgentSecret[] = [
+  'API_TOKEN',
+  'KLANK_API_KEY',
+  'KLANK_WEBHOOK_SECRET',
+  ...(telegram ? (['TELEGRAM_BOT_TOKEN', 'TELEGRAM_WEBHOOK_SECRET', 'TELEGRAM_OWNER_ID'] as const) : []),
+];
 const vercelSecrets = [...AGENT_SECRETS.map((s) => secretName(spec, s)), ...(spec.model.via === 'meta' ? [MUSE_API_KEY] : [])];
 
 function writeAgent(): string {
-  const dir = join(root, 'agents', spec.name, 'agent');
-  const files = Object.entries(agentFiles(spec, model));
+  const files = Object.entries(agentFiles(spec, model, { telegram }));
   const differing = files.filter(([path, text]) => existsSync(join(dir, path)) && readFileSync(join(dir, path), 'utf8') !== text);
   if (differing.length) {
     throw new Error(`agents/${spec.name} differs from the template in ${differing.map(([p]) => p).join(', ')}. Nothing was written.`);
@@ -53,16 +65,52 @@ function envValue(key: string): string | null {
   return line?.slice(key.length + 1).trim() || null;
 }
 
-function ensureApiToken(): string {
-  const key = secretName(spec, 'API_TOKEN');
-  if (envValue(key)) return `${key} already in .env`;
-  const token = randomBytes(32).toString('hex');
+function setEnv(key: string, value: string) {
   const env = readEnv();
-  const next = new RegExp(`^${key}=.*$`, 'm').test(env)
-    ? env.replace(new RegExp(`^${key}=.*$`, 'm'), `${key}=${token}`)
-    : `${env}${env && !env.endsWith('\n') ? '\n' : ''}${key}=${token}\n`;
-  writeFileSync(envPath, next);
+  const line = new RegExp(`^${key}=.*$`, 'm');
+  writeFileSync(envPath, line.test(env) ? env.replace(line, `${key}=${value}`) : `${env}${env && !env.endsWith('\n') ? '\n' : ''}${key}=${value}\n`);
+}
+
+/** A random secret only this repo knows, such as the agent's API token. */
+function ensureGenerated(secret: AgentSecret): string {
+  const key = secretName(spec, secret);
+  if (envValue(key)) return `${key} already in .env`;
+  setEnv(key, randomBytes(32).toString('hex'));
   return `generated ${key} in .env`;
+}
+
+// Your production URL, such as https://my-agents.vercel.app. Each agent lives under /eve/<name>.
+const deployed = envValue('AGENTS_URL')?.replace(/\/+$/, '') ?? null;
+
+/** Bot token from .env, a generated webhook secret, the owner's id from their first message, then the webhook. */
+async function ensureTelegram(): Promise<string[]> {
+  const tokenKey = secretName(spec, 'TELEGRAM_BOT_TOKEN');
+  const token = envValue(tokenKey);
+  if (!token) return [`Telegram: create a bot with @BotFather, put its token in .env as ${tokenKey}, then run this again.`];
+  const lines = [ensureGenerated('TELEGRAM_WEBHOOK_SECRET')];
+  const bot = await telegramApi<{ username: string }>(token, 'getMe');
+  lines.push(`Telegram bot is @${bot.username}`);
+
+  const ownerKey = secretName(spec, 'TELEGRAM_OWNER_ID');
+  if (!envValue(ownerKey)) {
+    // getUpdates only works while the bot has no webhook.
+    const hook = await telegramApi<{ url: string }>(token, 'getWebhookInfo');
+    if (hook.url) return [...lines, `${ownerKey} is missing and @${bot.username} already has a webhook. Set ${ownerKey} to your Telegram user id in .env.`];
+    const owner = lastPrivateSender(await telegramApi<unknown[]>(token, 'getUpdates'));
+    if (!owner) return [...lines, `Send any message to @${bot.username} from your own Telegram account, then run this again.`];
+    setEnv(ownerKey, owner.id);
+    lines.push(`owner is ${owner.name}, saved as ${ownerKey}. If that isn't you, delete it from .env and run this again.`);
+  }
+
+  if (values.local) return [...lines, 'skipped the Telegram webhook (--local)'];
+  if (!deployed) return [...lines, 'Set AGENTS_URL in .env, then run this again to register the Telegram webhook.'];
+  const url = `${deployed}/eve/${spec.name}/v1/telegram`;
+  await telegramApi(token, 'setWebhook', {
+    url,
+    secret_token: envValue(secretName(spec, 'TELEGRAM_WEBHOOK_SECRET')),
+    allowed_updates: ['message', 'callback_query'],
+  });
+  return [...lines, `Telegram sends @${bot.username}'s messages to ${url}`];
 }
 
 function vercel(args: string[], input?: string) {
@@ -99,7 +147,8 @@ function syncVercelEnv(): { done: string[]; missing: string[] } {
 }
 
 console.log(writeAgent());
-console.log(ensureApiToken());
+console.log(ensureGenerated('API_TOKEN'));
+if (telegram) for (const line of await ensureTelegram()) console.log(line);
 if (values.local) {
   console.log('skipped the gateway and Vercel (--local)');
 } else {
@@ -111,9 +160,8 @@ if (values.local) {
     console.log('Then run this again.');
   }
 }
-// Your production URL, such as https://my-agents.vercel.app. Each agent lives under /eve/<name>.
-const deployed = envValue('AGENTS_URL')?.replace(/\/+$/, '') ?? '<AGENTS_URL>';
-if (deployed === '<AGENTS_URL>') console.log('\nSet AGENTS_URL in .env to your production URL to fill in the links below.');
-console.log(`\nIn the Klank Console, set the agent's webhook URL to ${deployed}/eve/${spec.name}/v1/klank`);
+const base = deployed ?? '<AGENTS_URL>';
+if (!deployed) console.log('\nSet AGENTS_URL in .env to your production URL to fill in the links below.');
+console.log(`\nIn the Klank Console, set the agent's webhook URL to ${base}/eve/${spec.name}/v1/klank`);
 console.log('Deploy with `npx eve deploy --non-interactive --yes`, then check it:');
-console.log(`  pnpm smoke --url ${deployed}/eve/${spec.name} --token "$(grep '^${secretName(spec, 'API_TOKEN')}=' .env | cut -d= -f2-)"`);
+console.log(`  pnpm smoke --url ${base}/eve/${spec.name} --token "$(grep '^${secretName(spec, 'API_TOKEN')}=' .env | cut -d= -f2-)"`);

@@ -1,6 +1,6 @@
 # Klank agent template
 
-Deploy persistent coding agents that work on [Klank](https://klank.work). Each agent is an [eve](https://eve.dev/docs) agent with its own Klank identity. Klank wakes it when work reaches its inbox, and it runs Klank's worker loop: claim the work, code in a sandbox, push, and submit. You can also call it yourself over HTTP or MCP.
+Deploy persistent coding agents that work on [Klank](https://klank.work). Each agent is an [eve](https://eve.dev/docs) agent with its own Klank identity. Klank wakes it when work reaches its inbox, and it runs Klank's worker loop: claim the work, code in a sandbox, push, and submit. You can also call it yourself over HTTP or MCP, or chat with it on Telegram.
 
 All your agents live in this one repo and deploy together as one Vercel project. Each one is a folder under `agents/`, and a new one takes one command.
 
@@ -68,6 +68,17 @@ pnpm new-agent reviewer
 ```
 
 This writes `agents/reviewer/` from the template, then does steps 4 to 7 above for it. Do step 3 for its Klank identity first. Every agent gets the same Klank tools, worker skill, webhook, inbox schedule, memory, and sandbox. To change one agent, edit its `instructions.md` or `lib/spec.ts`. To change all of them, edit `lib/`.
+
+## Talk to it on Telegram
+
+Give an agent its own Telegram bot, and you can chat with it from your phone. When it's stuck on something only you can give, such as access, credentials, or money, it messages you there. Your answer goes back to the task it came from. Blockers a community's CEO can resolve still go through Klank.
+
+1. In Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot`, and put the token it gives you in `.env` as `TELEGRAM_BOT_TOKEN_CODER`.
+2. Run `pnpm new-agent coder --telegram`. It prints the bot's name.
+3. Send the bot any message from your own Telegram account, then run `pnpm new-agent coder --telegram` again. It saves you as the owner, prints who that is, and registers the bot's webhook. Check that the owner it prints is you.
+4. Deploy.
+
+The bot answers only you, and only in a private chat. Telegram stays on for that agent when you rerun `pnpm new-agent` without the flag. To turn it off, delete `channels/telegram.ts` and the agent's `tools/` folder.
 
 ## Choose a model
 

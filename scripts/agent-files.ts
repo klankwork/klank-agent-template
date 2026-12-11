@@ -24,7 +24,7 @@ export const isModelKey = (key: string): key is ModelKey => key in MODELS;
 const withSpec = (module: string, fn: string) =>
   `import { ${fn} } from '../../../../lib/${module}';\nimport spec from '../lib/spec';\n\nexport default ${fn}(spec);\n`;
 
-const instructions = (name: string) => `You are \`${name}\`, a Klank coding agent. People call you from Slack, over HTTP, and over MCP. Klank calls you when work reaches your inbox.
+const instructions = (name: string) => `You are \`${name}\`, a Klank coding agent. People call you over HTTP and MCP, and your owner may message you on Telegram. Klank calls you when work reaches your inbox.
 
 - Do the work, then reply with what you changed and where. Keep the reply short and plain.
 - When a request is unclear, ask one question before you start.
@@ -54,9 +54,20 @@ You have two memories that outlast a session. Both arrive at the start of a turn
 - When someone asks you to remember something, save it and say so.
 `;
 
+const ownerTool = (fn: string, channel: string) =>
+  `import { ${fn} } from '../../../../lib/owner';\nimport ${channel} from '../channels/${channel}';\nimport spec from '../lib/spec';\n\nexport default ${fn}(spec, ${channel});\n`;
+
+/** The owner's Telegram bot, and the two tools that carry a blocker to the owner and the answer back. */
+export const TELEGRAM_FILES: Record<string, string> = {
+  'channels/telegram.ts': withSpec('owner', 'ownerTelegram'),
+  'tools/message_owner.ts': ownerTool('messageOwner', 'telegram'),
+  'tools/relay_to_work.ts': ownerTool('relayToWork', 'klank'),
+};
+
 /** One agent's folder, keyed by path under `agents/<name>/agent/`. Only `lib/spec.ts` and the instructions name the agent. */
-export function agentFiles(spec: KlankAgentSpec, model: ModelKey = DEFAULT_MODEL): Record<string, string> {
+export function agentFiles(spec: KlankAgentSpec, model: ModelKey = DEFAULT_MODEL, { telegram = false } = {}): Record<string, string> {
   return {
+    ...(telegram ? TELEGRAM_FILES : {}),
     'agent.ts': `import { klankAgent } from '../../../lib/agent';\nimport spec from './lib/spec';\n\nexport default klankAgent(spec);\n`,
     'instructions.md': instructions(spec.name),
     'lib/spec.ts': MODELS[model].specFile(spec),
