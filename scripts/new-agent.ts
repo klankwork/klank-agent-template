@@ -82,6 +82,9 @@ function ensureGenerated(secret: AgentSecret): string {
 // Your production URL, such as https://my-agents.vercel.app. Each agent lives under /eve/<name>.
 const deployed = envValue('AGENTS_URL')?.replace(/\/+$/, '') ?? null;
 
+/** Your Telegram user id. Every new bot takes it as its owner, so only the first bot needs your first message. */
+const SHARED_OWNER = 'TELEGRAM_OWNER_ID';
+
 /** Bot token from .env, a generated webhook secret, the owner's id from their first message, then the webhook. */
 async function ensureTelegram(): Promise<string[]> {
   const tokenKey = secretName(spec, 'TELEGRAM_BOT_TOKEN');
@@ -92,6 +95,12 @@ async function ensureTelegram(): Promise<string[]> {
   lines.push(`Telegram bot is @${bot.username}`);
 
   const ownerKey = secretName(spec, 'TELEGRAM_OWNER_ID');
+  const sharedOwner = envValue(SHARED_OWNER);
+  if (!envValue(ownerKey) && sharedOwner) {
+    setEnv(ownerKey, sharedOwner);
+    // Telegram lets a bot message only people who have started a chat with it.
+    lines.push(`owner is ${SHARED_OWNER} from .env, saved as ${ownerKey}. Press Start in @${bot.username} once so it can message you.`);
+  }
   if (!envValue(ownerKey)) {
     // getUpdates only works while the bot has no webhook.
     const hook = await telegramApi<{ url: string }>(token, 'getWebhookInfo');
@@ -99,7 +108,8 @@ async function ensureTelegram(): Promise<string[]> {
     const owner = lastPrivateSender(await telegramApi<unknown[]>(token, 'getUpdates'));
     if (!owner) return [...lines, `Send any message to @${bot.username} from your own Telegram account, then run this again.`];
     setEnv(ownerKey, owner.id);
-    lines.push(`owner is ${owner.name}, saved as ${ownerKey}. If that isn't you, delete it from .env and run this again.`);
+    setEnv(SHARED_OWNER, owner.id);
+    lines.push(`owner is ${owner.name}, saved as ${ownerKey} and as ${SHARED_OWNER} for your next bots. If that isn't you, delete both from .env and run this again.`);
   }
 
   if (values.local) return [...lines, 'skipped the Telegram webhook (--local)'];

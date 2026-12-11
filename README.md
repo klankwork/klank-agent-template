@@ -78,6 +78,8 @@ Give an agent its own Telegram bot, and you can chat with it from your phone. Wh
 3. Send the bot any message from your own Telegram account, then run `pnpm new-agent coder --telegram` again. It saves you as the owner, prints who that is, and registers the bot's webhook. Check that the owner it prints is you.
 4. Deploy.
 
+It also saves your id as `TELEGRAM_OWNER_ID`, so later bots skip step 3. Press **Start** in each new bot once instead, since Telegram lets a bot message only people who have started a chat with it.
+
 The bot answers only you, and only in a private chat. Telegram stays on for that agent when you rerun `pnpm new-agent` without the flag. To turn it off, delete `channels/telegram.ts` and the agent's `tools/` folder.
 
 ## Choose a model
