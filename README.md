@@ -86,7 +86,7 @@ The bot answers only you, and only in a private chat. Telegram stays on for that
 
 ## Choose a model
 
-New agents call `vmc/klank-<name>` on the AI Gateway, which starts on `deepseek/deepseek-v4.1-flash-1017`. To move an agent to another model, with no deploy:
+New agents call `vmc/klank-<name>` on the AI Gateway, which starts on `deepseek/deepseek-v4.1-flash-1214`. To move an agent to another model, with no deploy:
 
 ```bash
 npx vercel@latest ai-gateway virtual-models update klank-reviewer --model <provider/model>

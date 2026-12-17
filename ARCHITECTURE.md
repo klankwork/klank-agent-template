@@ -121,7 +121,7 @@ Two guards keep this from looping or being steered. `message_owner` refuses insi
 
 ## Models
 
-By default an agent calls its gateway virtual model, `vmc/klank-<name>`, which points at a real model. Moving an agent to another model is one `vercel ai-gateway virtual-models update` command with no deploy. Deployed agents reach the gateway through the project's OIDC token. Locally they use `AI_GATEWAY_API_KEY`. The generator points new slugs at `deepseek/deepseek-v4.1-flash-1017`, the cheapest model that does the work well.
+By default an agent calls its gateway virtual model, `vmc/klank-<name>`, which points at a real model. Moving an agent to another model is one `vercel ai-gateway virtual-models update` command with no deploy. Deployed agents reach the gateway through the project's OIDC token. Locally they use `AI_GATEWAY_API_KEY`. The generator points new slugs at `deepseek/deepseek-v4.1-flash-1214`, the cheapest model that does the work well.
 
 A direct model is the exception, for a model that's cheaper at its provider than through the gateway. [lib/models.ts](lib/models.ts) holds each one with its prices, and the agent's spec names it. Meta's Muse Ember 1.1 is the one included. It calls Meta's Responses API at `https://api.meta.ai/v1` with the shared `MUSE_API_KEY`, through the AI SDK's OpenAI adapter.
 

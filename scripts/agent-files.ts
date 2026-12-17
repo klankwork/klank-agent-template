@@ -2,7 +2,7 @@ import { MUSE_EMBER_1_1 } from '../lib/models';
 import { modelSlug, type KlankAgentSpec, type ModelRoute } from '../lib/spec';
 
 /** New gateway slugs point here: the cheapest model that does the work well. */
-export const DEFAULT_MODEL = 'deepseek/deepseek-v4.1-flash-1017';
+export const DEFAULT_MODEL = 'deepseek/deepseek-v4.1-flash-1214';
 
 /** The models `pnpm new-agent --model` knows, and the spec file each one writes. */
 export const MODELS = {

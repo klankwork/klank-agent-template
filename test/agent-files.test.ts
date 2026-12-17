@@ -24,7 +24,7 @@ describe('agentFiles', () => {
     const files = agentFiles(defineKlankAgent({ name: 'code-reviewer' }));
     expect(files['lib/spec.ts']).toBe(
       "import { defineKlankAgent } from '../../../../lib/spec';\n\n" +
-        '// vmc/klank-code-reviewer points at deepseek/deepseek-v4.1-flash-1017, the cheapest model that does the work well. Its window is 128k.\n' +
+        '// vmc/klank-code-reviewer points at deepseek/deepseek-v4.1-flash-1214, the cheapest model that does the work well. Its window is 128k.\n' +
         "export default defineKlankAgent({ name: 'code-reviewer', limits: { contextWindowTokens: 128_000 } });\n",
     );
     expect(files['instructions.md']!.split('\n')[0]).toBe(
